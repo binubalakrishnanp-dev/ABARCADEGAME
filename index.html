@@ -46,6 +46,7 @@
       <nav class="main-nav">
         <button class="nav-tab active" data-page="games">🎮 Games</button>
         <button class="nav-tab" data-page="friends">👥 Friends</button>
+        <button class="nav-tab" data-page="leaderboard">🏆 Leaderboard</button>
         <button class="nav-tab" data-page="profile">👤 Profile</button>
         <button class="nav-tab exchange-tab" data-page="exchange">✦ AB EXCHANGE</button>
       </nav>
@@ -76,8 +77,20 @@
         </div>
       </section>
 
+      <section id="leaderboardPage" class="page hidden">
+        <div class="section-heading"><div><p class="eyebrow">YOUR CREW</p><h2>Friends leaderboard</h2></div><button id="refreshLeaderboard" class="ghost">↻ Refresh</button></div>
+        <div class="panel"><p class="muted">Ranked by XP. Only you and accepted friends appear here.</p><div id="leaderboardList" class="stack"><p class="muted">Loading leaderboard...</p></div></div>
+      </section>
+
       <section id="profilePage" class="page hidden">
         <div class="panel profile-panel" id="profileCard"><div class="avatar" id="profileAvatar">AB</div><div><p class="eyebrow">PLAYER PROFILE</p><h2 id="profileUsername">Player</h2><p class="muted">Member of AB ARCADE</p><p class="coin-pill">◆ <b id="profileCoins">0</b> AB Coins</p><p id="profileBadge" class="equipped-badge hidden"></p></div></div>
+        <div class="stats-grid">
+          <div class="panel stat-card"><small>LEVEL</small><strong id="profileLevel">1</strong><span id="profileXP" class="muted tiny">0 XP</span></div>
+          <div class="panel stat-card"><small>TOTAL XP</small><strong id="profileTotalXP">0</strong></div>
+          <div class="panel stat-card"><small>GAMES PLAYED</small><strong id="profileGames">0</strong></div>
+          <div class="panel stat-card"><small>WINS</small><strong id="profileWins">0</strong></div>
+        </div>
+        <div class="panel"><h3>🏅 Achievements</h3><div id="achievementList" class="achievement-grid"><p class="muted">Your achievements will appear here.</p></div></div>
         <p class="muted tiny profile-hint">Your equipped avatar, theme and badge appear here.</p>
       </section>
 

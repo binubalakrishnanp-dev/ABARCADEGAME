@@ -57,14 +57,17 @@ async function showApp(user) {
   await loadSocial();
   await loadExchange();
   renderEquippedProfile();
+  await loadProgress();
 }
 function updateCoins(n) { currentProfile.coins = n; $("navCoins").textContent=n; $("mainCoins").textContent=n; $("profileCoins").textContent=n; }
 $("logoutBtn").addEventListener("click", async () => { await db.auth.signOut(); location.reload(); });
 
 document.querySelectorAll("[data-page]").forEach(btn => btn.addEventListener("click", () => {
   document.querySelectorAll("[data-page]").forEach(b=>b.classList.toggle("active",b===btn));
-  ["games","friends","profile","exchange"].forEach(p=>$(`${p}Page`).classList.toggle("hidden",p!==btn.dataset.page));
+  ["games","friends","leaderboard","profile","exchange"].forEach(p=>$(`${p}Page`).classList.toggle("hidden",p!==btn.dataset.page));
   if(btn.dataset.page==="exchange") loadExchange();
+  if(btn.dataset.page==="leaderboard") loadLeaderboard();
+  if(btn.dataset.page==="profile") loadProgress();
 }));
 $("searchBtn").addEventListener("click", searchPlayers);
 $("friendSearch").addEventListener("keydown", e=>{if(e.key==="Enter")searchPlayers();});
@@ -117,6 +120,11 @@ function launchGame(game){
   if(game==="clicker") clickerGame(content);
   if(game==="ttt") ticTacToe(content);
 }
+async function recordGameResult(game, won=false){
+  const {data,error}=await db.rpc("record_game_result",{game_code:game,did_win:won});
+  if(error){console.warn("Progress update unavailable:",error.message);return;}
+  if(data){currentProfile={...currentProfile,...data};await loadProgress();}
+}
 function addText(parent,tag,text){const el=document.createElement(tag);el.textContent=text;parent.append(el);return el;}
 async function claimCoins(amount){
   const {data,error}=await db.rpc("claim_arcade_coins",{requested_amount:amount});
@@ -130,13 +138,13 @@ function reactionGame(root){
   const result=addText(root,"p","Your best reaction starts here.");let started=0,timer=null,ready=false;
   b.onclick=()=>{clearTimeout(timer);ready=false;b.disabled=true;b.textContent="Wait...";b.style.background="#a34b73";
     timer=setTimeout(()=>{ready=true;started=performance.now();b.disabled=false;b.textContent="CLICK NOW!";b.style.background="#168b64";},1200+Math.random()*2800);};
-  b.addEventListener("click",async()=>{if(ready){const ms=Math.round(performance.now()-started);ready=false;b.disabled=false;b.textContent="Try again";b.style.background="";result.textContent=`Your reaction: ${ms} ms`;if(ms<600)await claimCoins(5);}else if(b.textContent==="Wait..."){clearTimeout(timer);b.disabled=false;b.textContent="Too early — try again";result.textContent="Wait until it turns green!";}});
+  b.addEventListener("click",async()=>{if(ready){const ms=Math.round(performance.now()-started);ready=false;b.disabled=false;b.textContent="Try again";b.style.background="";result.textContent=`Your reaction: ${ms} ms`;await recordGameResult("reaction",ms<600);if(ms<600)await claimCoins(5);}else if(b.textContent==="Wait..."){clearTimeout(timer);b.disabled=false;b.textContent="Too early — try again";result.textContent="Wait until it turns green!";}});
 }
 function clickerGame(root){
   $("gameTitle").textContent="Coin Clicker";
   addText(root,"p","Click the orb 20 times. Complete the round to earn a small coin reward.");
   let n=0;const score=addText(root,"h2","0 / 20");const b=addText(root,"button","✦");b.className="primary big-action";
-  b.onclick=async()=>{if(n>=20)return;n++;score.textContent=`${n} / 20`;if(n===20){b.disabled=true;b.textContent="Round complete!";await claimCoins(5);}};
+  b.onclick=async()=>{if(n>=20)return;n++;score.textContent=`${n} / 20`;if(n===20){b.disabled=true;b.textContent="Round complete!";await recordGameResult("clicker",true);await claimCoins(5);}};
 }
 function ticTacToe(root){
   $("gameTitle").textContent="Tic-Tac-Toe";
@@ -144,7 +152,7 @@ function ticTacToe(root){
   const grid=document.createElement("div");grid.style.cssText="display:grid;grid-template-columns:repeat(3,75px);gap:7px;justify-content:center;margin:20px auto";root.append(grid);
   const cells=[];
   function winner(){for(const [a,b,c] of [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]])if(board[a]&&board[a]===board[b]&&board[a]===board[c])return board[a];return board.every(Boolean)?"draw":null;}
-  function render(){grid.innerHTML="";board.forEach((v,i)=>{const b=addText(grid,"button",v||" ");b.className="ghost";b.style.cssText="height:75px;font-size:25px";b.onclick=()=>{if(done||board[i])return;board[i]=turn;const w=winner();if(w){done=true;status.textContent=w==="draw"?"It's a draw!":`Player ${w} wins!`;if(w!=="draw")claimCoins(2);}else{turn=turn==="X"?"O":"X";status.textContent=`Player ${turn}'s turn`; }render();};});}
+  function render(){grid.innerHTML="";board.forEach((v,i)=>{const b=addText(grid,"button",v||" ");b.className="ghost";b.style.cssText="height:75px;font-size:25px";b.onclick=()=>{if(done||board[i])return;board[i]=turn;const w=winner();if(w){done=true;status.textContent=w==="draw"?"It's a draw!":`Player ${w} wins!`;if(w!=="draw"){recordGameResult("ttt",true);claimCoins(2);}else{recordGameResult("ttt",false);}}else{turn=turn==="X"?"O":"X";status.textContent=`Player ${turn}'s turn`; }render();};});}
   const reset=addText(root,"button","Restart");reset.className="primary";reset.onclick=()=>{board=Array(9).fill("");turn="X";done=false;status.textContent="Player X's turn";render();};render();
 }
 (async()=>{
@@ -234,3 +242,31 @@ function renderEquippedProfile(){
   $("profileBadge").textContent=badge?badge.icon+" "+badge.name:"";
   $("profileBadge").classList.toggle("hidden",!badge);
 }
+
+
+// PLAYER PROGRESSION: levels, stats, achievements and accepted-friends leaderboard.
+function playerLevel(xp){return Math.floor(Math.sqrt(Math.max(0,xp)/100))+1;}
+async function loadProgress(){
+  if(!currentUser||!currentProfile)return;
+  const xp=Number(currentProfile.xp||0), level=playerLevel(xp), next=level*level*100;
+  $("profileLevel").textContent=level;$("profileTotalXP").textContent=xp;
+  $("profileXP").textContent=`${xp-(level-1)*(level-1)*100} / ${next-(level-1)*(level-1)*100} XP to next level`;
+  $("profileGames").textContent=currentProfile.games_played||0;$("profileWins").textContent=currentProfile.wins||0;
+  const {data,error}=await db.from("player_achievements").select("achievement_id,unlocked_at").eq("user_id",currentUser.id);
+  const defs=[ ["first_game","First Game","Play your first game","🎮"],["five_games","Getting Started","Play 5 games","⭐"],["first_win","First Victory","Win a game","🏆"],["ten_wins","On a Roll","Win 10 games","🔥"],["level_5","Rising Star","Reach level 5","🚀"] ];
+  const owned=new Set((data||[]).map(a=>a.achievement_id));$("achievementList").innerHTML="";
+  defs.forEach(([id,name,desc,icon])=>{const el=document.createElement("div");el.className="achievement "+(owned.has(id)?"unlocked":"locked");const b=document.createElement("b");b.textContent=icon+" "+name;const small=document.createElement("small");small.textContent=owned.has(id)?"Unlocked":desc;el.append(b,small);$("achievementList").append(el);});
+  if(error)$("achievementList").prepend(Object.assign(document.createElement("p"),{className:"muted tiny",textContent:"Run the progression SQL migration to enable achievements."}));
+}
+async function loadLeaderboard(){
+  if(!currentUser)return;const target=$("leaderboardList");target.innerHTML="<p class='muted'>Loading...</p>";
+  const {data:links,error}=await db.from("friendships").select("requester_id,addressee_id").eq("status","accepted").or(`requester_id.eq.${currentUser.id},addressee_id.eq.${currentUser.id}`);
+  if(error){target.textContent=error.message;return;}
+  const ids=[currentUser.id,...(links||[]).map(f=>f.requester_id===currentUser.id?f.addressee_id:f.requester_id)];
+  const {data:players,error:profileError}=await db.from("profiles").select("id,username,xp,games_played,wins,equipped_badge").in("id",ids);
+  if(profileError){target.textContent=profileError.message;return;}
+  players.sort((a,b)=>(b.xp||0)-(a.xp||0));target.innerHTML="";
+  players.forEach((p,i)=>{const row=document.createElement("div");row.className="leader-row";const rank=document.createElement("strong");rank.textContent=["🥇","🥈","🥉"][i]||`#${i+1}`;const name=document.createElement("b");name.textContent="@"+p.username+(p.id===currentUser.id?" (you)":"");const stats=document.createElement("span");stats.className="muted tiny";stats.textContent=`Level ${playerLevel(p.xp||0)} · ${p.xp||0} XP · ${p.wins||0} wins`;row.append(rank,name,stats);target.append(row);});
+  if(!players.length)target.innerHTML="<p class='muted'>Add friends to start your leaderboard.</p>";
+}
+$("refreshLeaderboard")?.addEventListener("click",loadLeaderboard);

@@ -39,3 +39,10 @@ main{width:min(1120px,90%);margin:0 auto;min-height:calc(100vh - 130px)}.auth-la
 .profile-theme-ice{background:linear-gradient(120deg,#173b55,#293c65);border-color:#7dd3fc88}
 @media(max-width:760px){.shop-grid{grid-template-columns:1fr 1fr}.exchange-hero{align-items:flex-start;flex-direction:column}}
 @media(max-width:460px){.shop-grid{grid-template-columns:1fr}}
+
+/* Player progression */
+.stats-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:18px 0}
+.stat-card{display:flex;flex-direction:column;gap:8px}.stat-card small{color:var(--muted,#aaa);font-size:11px;letter-spacing:1.2px}.stat-card strong{font-size:30px}.achievement-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-top:14px}
+.achievement{display:flex;flex-direction:column;gap:7px;padding:15px;border:1px solid var(--border,rgba(255,255,255,.1));border-radius:14px;background:rgba(255,255,255,.035)}.achievement b{font-size:14px}.achievement small{color:var(--muted,#aaa)}.achievement.locked{opacity:.48;filter:saturate(.35)}
+.leader-row{display:grid;grid-template-columns:44px minmax(100px,1fr) minmax(150px,auto);align-items:center;gap:12px;padding:14px 4px;border-bottom:1px solid rgba(255,255,255,.08)}.leader-row:last-child{border-bottom:0}.leader-row>strong{font-size:20px}.leader-row>span{text-align:right}
+@media(max-width:650px){.stats-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.leader-row{grid-template-columns:35px 1fr}.leader-row>span{grid-column:2;text-align:left}}

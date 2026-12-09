@@ -165,3 +165,85 @@ end;
 $$;
 revoke all on function public.equip_exchange_item(text) from public, anon;
 grant execute on function public.equip_exchange_item(text) to authenticated;
+
+-- AB ARCADE PLAYER PROGRESSION upgrade. Run this migration after the existing SQL.
+alter table public.profiles
+  add column if not exists xp integer not null default 0 check (xp >= 0),
+  add column if not exists games_played integer not null default 0 check (games_played >= 0),
+  add column if not exists wins integer not null default 0 check (wins >= 0);
+
+create table if not exists public.player_game_events (
+  id bigint generated always as identity primary key,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  game_code text not null check (game_code in ('reaction','clicker','ttt')),
+  did_win boolean not null default false,
+  xp_awarded integer not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists player_game_events_user_day_idx
+  on public.player_game_events(user_id, created_at desc);
+alter table public.player_game_events enable row level security;
+revoke all on public.player_game_events from anon, authenticated;
+
+create table if not exists public.player_achievements (
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  achievement_id text not null check (achievement_id in ('first_game','five_games','first_win','ten_wins','level_5')),
+  unlocked_at timestamptz not null default now(),
+  primary key(user_id, achievement_id)
+);
+alter table public.player_achievements enable row level security;
+drop policy if exists "Players can view their own achievements" on public.player_achievements;
+create policy "Players can view their own achievements" on public.player_achievements
+for select to authenticated using (auth.uid() = user_id);
+revoke all on public.player_achievements from anon, authenticated;
+grant select on public.player_achievements to authenticated;
+
+create or replace function public.record_game_result(game_code text, did_win boolean default false)
+returns public.profiles
+language plpgsql security definer set search_path = public
+as $$
+declare
+  uid uuid := auth.uid();
+  recent_event timestamptz;
+  daily_xp integer;
+  reward integer;
+  result_profile public.profiles;
+begin
+  if uid is null then raise exception 'Please log in first.'; end if;
+  if game_code not in ('reaction','clicker','ttt') then raise exception 'Unknown game.'; end if;
+
+  select max(created_at) into recent_event
+  from public.player_game_events where user_id=uid;
+  if recent_event is not null and recent_event > now() - interval '5 seconds' then
+    raise exception 'Please wait a moment before recording another game.';
+  end if;
+
+  select coalesce(sum(xp_awarded),0) into daily_xp
+  from public.player_game_events
+  where user_id=uid and created_at >= date_trunc('day', now() at time zone 'utc') at time zone 'utc';
+  reward := case when did_win then 20 else 8 end;
+  reward := least(reward, greatest(0, 500-daily_xp));
+
+  insert into public.player_game_events(user_id,game_code,did_win,xp_awarded)
+  values(uid,game_code,did_win,reward);
+  update public.profiles set
+    xp=xp+reward,
+    games_played=games_played+1,
+    wins=wins+case when did_win then 1 else 0 end
+  where id=uid returning * into result_profile;
+
+  insert into public.player_achievements(user_id,achievement_id)
+  select uid, achievement_id from (values
+    ('first_game', result_profile.games_played >= 1),
+    ('five_games', result_profile.games_played >= 5),
+    ('first_win', result_profile.wins >= 1),
+    ('ten_wins', result_profile.wins >= 10),
+    ('level_5', result_profile.xp >= 1600)
+  ) as achievements(achievement_id, qualified)
+  where qualified on conflict(user_id,achievement_id) do nothing;
+
+  return result_profile;
+end;
+$$;
+revoke all on function public.record_game_result(text,boolean) from public, anon;
+grant execute on function public.record_game_result(text,boolean) to authenticated;
