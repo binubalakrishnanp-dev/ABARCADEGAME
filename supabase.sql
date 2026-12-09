@@ -247,3 +247,32 @@ end;
 $$;
 revoke all on function public.record_game_result(text,boolean) from public, anon;
 grant execute on function public.record_game_result(text,boolean) to authenticated;
+
+
+-- AB ARCADE AI GAMES + NEWS + FRIEND REQUEST POPUP compatibility migration
+-- News posts are currently curated in the website so no extra table is required.
+-- Update the accepted game codes for the new single-player AI titles.
+alter table public.player_game_events drop constraint if exists player_game_events_game_code_check;
+alter table public.player_game_events add constraint player_game_events_game_code_check
+  check (game_code in ('ttt','memory','math','reaction','clicker'));
+create or replace function public.record_game_result(game_code text, did_win boolean default false)
+returns public.profiles
+language plpgsql security definer set search_path = public
+as $$
+declare uid uuid := auth.uid(); recent_event timestamptz; daily_xp integer; reward integer; result_profile public.profiles;
+begin
+  if uid is null then raise exception 'Please log in first.'; end if;
+  if game_code not in ('ttt','memory','math') then raise exception 'Unknown game.'; end if;
+  select max(created_at) into recent_event from public.player_game_events where user_id=uid;
+  if recent_event is not null and recent_event > now() - interval '5 seconds' then raise exception 'Please wait a moment before recording another game.'; end if;
+  select coalesce(sum(xp_awarded),0) into daily_xp from public.player_game_events where user_id=uid and created_at >= date_trunc('day', now() at time zone 'utc') at time zone 'utc';
+  reward := case when did_win then 20 else 8 end; reward := least(reward,greatest(0,500-daily_xp));
+  insert into public.player_game_events(user_id,game_code,did_win,xp_awarded) values(uid,game_code,did_win,reward);
+  update public.profiles set xp=xp+reward,games_played=games_played+1,wins=wins+case when did_win then 1 else 0 end where id=uid returning * into result_profile;
+  insert into public.player_achievements(user_id,achievement_id)
+  select uid,achievement_id from (values ('first_game',result_profile.games_played>=1),('five_games',result_profile.games_played>=5),('first_win',result_profile.wins>=1),('ten_wins',result_profile.wins>=10),('level_5',result_profile.xp>=1600)) as a(achievement_id,qualified) where qualified on conflict(user_id,achievement_id) do nothing;
+  return result_profile;
+end;
+$$;
+revoke all on function public.record_game_result(text,boolean) from public, anon;
+grant execute on function public.record_game_result(text,boolean) to authenticated;

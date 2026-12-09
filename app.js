@@ -55,6 +55,7 @@ async function showApp(user) {
   $("profileUsername").textContent = "@" + profile.username;
   updateCoins(profile.coins);
   await loadSocial();
+  startFriendRequestPolling();
   await loadExchange();
   renderEquippedProfile();
   await loadProgress();
@@ -64,7 +65,7 @@ $("logoutBtn").addEventListener("click", async () => { await db.auth.signOut(); 
 
 document.querySelectorAll("[data-page]").forEach(btn => btn.addEventListener("click", () => {
   document.querySelectorAll("[data-page]").forEach(b=>b.classList.toggle("active",b===btn));
-  ["games","friends","leaderboard","profile","exchange"].forEach(p=>$(`${p}Page`).classList.toggle("hidden",p!==btn.dataset.page));
+  ["games","friends","leaderboard","profile","news","exchange"].forEach(p=>$(`${p}Page`).classList.toggle("hidden",p!==btn.dataset.page));
   if(btn.dataset.page==="exchange") loadExchange();
   if(btn.dataset.page==="leaderboard") loadLeaderboard();
   if(btn.dataset.page==="profile") loadProgress();
@@ -108,52 +109,87 @@ async function loadSocial(){
   for(const f of accepted||[]){const id=f.requester_id===currentUser.id?f.addressee_id:f.requester_id;const {data:p}=await db.from("profiles").select("username").eq("id",id).single();if(p)$("friendsList").append(personRow(p.username,"<span class='muted tiny'>Friend</span>"));}
   if(!accepted?.length)$("friendsList").innerHTML='<p class="muted">No friends yet. Search for someone!</p>';
 }
-async function respond(id,status){const {error}=await db.from("friendships").update({status}).eq("id",id);if(error)alert(error.message);else await loadSocial();}
+async function respond(id,status){const {error}=await db.from("friendships").update({status}).eq("id",id);if(error)alert(error.message);else{hideFriendToast();await loadSocial();}}
 
-// Games
+// Poll incoming requests so a request appears even when the recipient is on another page.
+let knownIncomingRequests = null;
+let friendPollTimer = null;
+async function checkIncomingRequests(){
+  if(!currentUser)return;
+  const {data,error}=await db.from("friendships").select("id,requester_id,created_at").eq("addressee_id",currentUser.id).eq("status","pending").order("created_at",{ascending:false});
+  if(error)return;
+  const ids=new Set((data||[]).map(r=>r.id));
+  if(knownIncomingRequests!==null){
+    const fresh=(data||[]).find(r=>!knownIncomingRequests.has(r.id));
+    if(fresh){const {data:p}=await db.from("profiles").select("username").eq("id",fresh.requester_id).maybeSingle();if(p)showFriendToast(fresh.id,p.username);}
+  }
+  knownIncomingRequests=ids;
+  if(data?.length)loadSocial();
+}
+function showFriendToast(id,username){
+  const box=$("friendToast");box.innerHTML="";
+  const title=addText(box,"strong","👋 New friend request!");
+  addText(box,"p",`@${username} wants to be your friend.`);
+  const actions=addText(box,"div","");actions.className="toast-actions";
+  const accept=addText(actions,"button","Accept");accept.className="primary";accept.onclick=()=>respond(id,"accepted");
+  const decline=addText(actions,"button","Decline");decline.className="ghost";decline.onclick=()=>respond(id,"declined");
+  const close=addText(actions,"button","✕");close.className="ghost toast-close";close.onclick=hideFriendToast;
+  box.classList.remove("hidden");
+}
+function hideFriendToast(){$("friendToast")?.classList.add("hidden");}
+function startFriendRequestPolling(){
+  if(friendPollTimer)clearInterval(friendPollTimer);
+  knownIncomingRequests=null;checkIncomingRequests();
+  friendPollTimer=setInterval(checkIncomingRequests,8000);
+}
+
+// Single-player arcade games. Every title is played against the computer.
 document.querySelectorAll("[data-game]").forEach(b=>b.addEventListener("click",()=>launchGame(b.dataset.game)));
 $("closeGame").addEventListener("click",()=>$("gameStage").classList.add("hidden"));
 function launchGame(game){
   $("gameStage").classList.remove("hidden");$("gameStage").scrollIntoView({behavior:"smooth",block:"start"});
   const content=$("gameContent");content.innerHTML="";
-  if(game==="reaction") reactionGame(content);
-  if(game==="clicker") clickerGame(content);
-  if(game==="ttt") ticTacToe(content);
+  if(game==="ttt")ticTacToeAI(content);
+  if(game==="memory")memoryDuel(content);
+  if(game==="math")mathDuel(content);
 }
-async function recordGameResult(game, won=false){
+async function recordGameResult(game,won=false){
   const {data,error}=await db.rpc("record_game_result",{game_code:game,did_win:won});
   if(error){console.warn("Progress update unavailable:",error.message);return;}
   if(data){currentProfile={...currentProfile,...data};await loadProgress();}
 }
 function addText(parent,tag,text){const el=document.createElement(tag);el.textContent=text;parent.append(el);return el;}
-async function claimCoins(amount){
-  const {data,error}=await db.rpc("claim_arcade_coins",{requested_amount:amount});
-  if(error){alert("Coin reward unavailable: "+error.message);return;}
-  updateCoins(data);
+async function claimCoins(amount){const {data,error}=await db.rpc("claim_arcade_coins",{requested_amount:amount});if(error){console.warn(error.message);return;}updateCoins(data);}
+const WIN_LINES=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+function boardWinner(b){for(const [a,c,d] of WIN_LINES)if(b[a]&&b[a]===b[c]&&b[a]===b[d])return b[a];return b.every(Boolean)?"draw":null;}
+function minimax(board,isAI){const w=boardWinner(board);if(w==="O")return 10;if(w==="X")return -10;if(w==="draw")return 0;let best=isAI?-Infinity:Infinity;for(let i=0;i<9;i++)if(!board[i]){board[i]=isAI?"O":"X";const score=minimax(board,!isAI);board[i]="";best=isAI?Math.max(best,score):Math.min(best,score);}return best;}
+async function finishArcadeGame(code,won,status){status.textContent=won?"🏆 You beat the AI! +20 XP":"Round finished — good effort!";await recordGameResult(code,won);if(won)await claimCoins(5);}
+function ticTacToeAI(root){
+  $("gameTitle").textContent="Tic-Tac-Toe vs AI";addText(root,"p","You're X. The computer is O. The AI will block and look for winning moves.");
+  let board=Array(9).fill(""),done=false;const status=addText(root,"p","Your turn — choose a square.");
+  const grid=document.createElement("div");grid.className="ai-board";root.append(grid);
+  function render(){grid.innerHTML="";board.forEach((v,i)=>{const b=addText(grid,"button",v||"·");b.className="ai-cell";b.disabled=!!v||done;b.onclick=()=>{if(done||board[i])return;board[i]="X";let w=boardWinner(board);if(w){end(w);return;}status.textContent="Computer is thinking…";const moves=[];for(let j=0;j<9;j++)if(!board[j]){board[j]="O";moves.push({i:j,s:minimax(board,false)});board[j]="";}moves.sort((a,b)=>b.s-a.s);const choice=moves[0]?.i;if(choice!==undefined)board[choice]="O";w=boardWinner(board);if(w)end(w);else{status.textContent="Your turn — choose a square.";render();}};grid.append(b);});}
+  function end(w){done=true;status.textContent=w==="X"?"You win!":w==="O"?"The AI wins this round.":"It's a draw.";render();finishArcadeGame("ttt",w==="X",status);}
+  const reset=addText(root,"button","New round");reset.className="primary";reset.onclick=()=>{board=Array(9).fill("");done=false;status.textContent="Your turn — choose a square.";render();};render();
 }
-function reactionGame(root){
-  $("gameTitle").textContent="Reaction Rush";
-  addText(root,"p","Wait for the panel to turn green, then click as quickly as you can.");
-  const b=addText(root,"button","Start round");b.className="primary big-action";
-  const result=addText(root,"p","Your best reaction starts here.");let started=0,timer=null,ready=false;
-  b.onclick=()=>{clearTimeout(timer);ready=false;b.disabled=true;b.textContent="Wait...";b.style.background="#a34b73";
-    timer=setTimeout(()=>{ready=true;started=performance.now();b.disabled=false;b.textContent="CLICK NOW!";b.style.background="#168b64";},1200+Math.random()*2800);};
-  b.addEventListener("click",async()=>{if(ready){const ms=Math.round(performance.now()-started);ready=false;b.disabled=false;b.textContent="Try again";b.style.background="";result.textContent=`Your reaction: ${ms} ms`;await recordGameResult("reaction",ms<600);if(ms<600)await claimCoins(5);}else if(b.textContent==="Wait..."){clearTimeout(timer);b.disabled=false;b.textContent="Too early — try again";result.textContent="Wait until it turns green!";}});
+function memoryDuel(root){
+  $("gameTitle").textContent="Memory Duel vs AI";addText(root,"p","Find matching pairs. The AI takes a turn after every miss. Most pairs wins.");
+  const symbols=["🚀","🎮","👾","💎","⚡","🪐"];let deck=[...symbols,...symbols].sort(()=>Math.random()-.5),revealed=[],matched=new Set(),player=0,ai=0,turns=0,locked=false,done=false;
+  const score=addText(root,"h3","You: 0 pairs · AI: 0 pairs");const status=addText(root,"p","Your turn — find a pair.");const grid=document.createElement("div");grid.className="memory-grid";root.append(grid);
+  function draw(){grid.innerHTML="";deck.forEach((v,i)=>{const b=addText(grid,"button",matched.has(i)||revealed.includes(i)?v:"?");b.className="memory-card";b.disabled=matched.has(i)||revealed.includes(i)||locked||done; b.onclick=()=>pick(i);grid.append(b);});score.textContent=`You: ${player} pairs · AI: ${ai} pairs`; }
+  function checkDone(){if(matched.size===deck.length){done=true;const won=player>ai;status.textContent=player===ai?"It's a draw!":won?"You beat the AI memory champion!":"The AI found more pairs this time.";recordGameResult("memory",won);if(won)claimCoins(5);return true;}return false;}
+  function pick(i){if(locked||done||matched.has(i)||revealed.includes(i))return;revealed.push(i);draw();if(revealed.length===2){turns++;locked=true;setTimeout(()=>{const [a,b]=revealed;if(deck[a]===deck[b]){matched.add(a);matched.add(b);player++;revealed=[];locked=false;status.textContent="Match! You get another turn.";draw();if(!checkDone()){} }else{revealed=[];draw();status.textContent="AI turn…";setTimeout(aiTurn,650);}},550);}}
+  function aiTurn(){if(done)return;const available=deck.map((_,i)=>i).filter(i=>!matched.has(i));if(available.length<2)return;let a=available[Math.floor(Math.random()*available.length)],b=available.find(i=>i!==a&&deck[i]===deck[a]);if(b===undefined)b=available.find(i=>i!==a);revealed=[a,b];draw();setTimeout(()=>{if(deck[a]===deck[b]){matched.add(a);matched.add(b);ai++;}revealed=[];locked=false;status.textContent="Your turn — find a pair.";draw();checkDone();},800);}
+  const restart=addText(root,"button","Restart duel");restart.className="primary";restart.onclick=()=>{deck=[...symbols,...symbols].sort(()=>Math.random()-.5);revealed=[];matched=new Set();player=0;ai=0;turns=0;locked=false;done=false;status.textContent="Your turn — find a pair.";draw();};draw();
 }
-function clickerGame(root){
-  $("gameTitle").textContent="Coin Clicker";
-  addText(root,"p","Click the orb 20 times. Complete the round to earn a small coin reward.");
-  let n=0;const score=addText(root,"h2","0 / 20");const b=addText(root,"button","✦");b.className="primary big-action";
-  b.onclick=async()=>{if(n>=20)return;n++;score.textContent=`${n} / 20`;if(n===20){b.disabled=true;b.textContent="Round complete!";await recordGameResult("clicker",true);await claimCoins(5);}};
-}
-function ticTacToe(root){
-  $("gameTitle").textContent="Tic-Tac-Toe";
-  let board=Array(9).fill(""),turn="X",done=false;const status=addText(root,"p","Player X's turn");
-  const grid=document.createElement("div");grid.style.cssText="display:grid;grid-template-columns:repeat(3,75px);gap:7px;justify-content:center;margin:20px auto";root.append(grid);
-  const cells=[];
-  function winner(){for(const [a,b,c] of [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]])if(board[a]&&board[a]===board[b]&&board[a]===board[c])return board[a];return board.every(Boolean)?"draw":null;}
-  function render(){grid.innerHTML="";board.forEach((v,i)=>{const b=addText(grid,"button",v||" ");b.className="ghost";b.style.cssText="height:75px;font-size:25px";b.onclick=()=>{if(done||board[i])return;board[i]=turn;const w=winner();if(w){done=true;status.textContent=w==="draw"?"It's a draw!":`Player ${w} wins!`;if(w!=="draw"){recordGameResult("ttt",true);claimCoins(2);}else{recordGameResult("ttt",false);}}else{turn=turn==="X"?"O":"X";status.textContent=`Player ${turn}'s turn`; }render();};});}
-  const reset=addText(root,"button","Restart");reset.className="primary";reset.onclick=()=>{board=Array(9).fill("");turn="X";done=false;status.textContent="Player X's turn";render();};render();
+function mathDuel(root){
+  $("gameTitle").textContent="Math Duel vs AI";addText(root,"p","Solve as many as you can in 30 seconds. The AI rival scores at a steady pace — beat its score!");
+  let player=0,ai=0,left=30,active=false,timer=null;const score=addText(root,"h3","You: 0 · AI: 0");const clock=addText(root,"p","30 seconds");const question=addText(root,"h2","Press start when ready.");const input=document.createElement("input");input.type="number";input.placeholder="Your answer";input.className="math-answer";input.disabled=true;root.append(input);const feedback=addText(root,"p","");const submit=addText(root,"button","Start duel");submit.className="primary";
+  let answer=0;function next(){const a=2+Math.floor(Math.random()*18),b=2+Math.floor(Math.random()*12),op=Math.random()<.5?"+":"×";answer=op==="+"?a+b:a*b;question.textContent=`${a} ${op} ${b} = ?`;input.value="";input.focus();}
+  function finish(){active=false;clearInterval(timer);input.disabled=true;submit.textContent="Play again";const won=player>ai;feedback.textContent=player===ai?"Draw!":won?"You beat the AI!":"The AI won this round — try again.";recordGameResult("math",won);if(won)claimCoins(5);}
+  function begin(){player=0;ai=0;left=30;active=true;input.disabled=false;submit.textContent="Submit answer";feedback.textContent="Go!";next();timer=setInterval(()=>{left--;if(left%3===0)ai++;clock.textContent=`${left} seconds left`;score.textContent=`You: ${player} · AI: ${ai}`;if(left<=0)finish();},1000);}
+  function send(){if(!active){begin();return;}if(input.value.trim()==="")return;if(Number(input.value)===answer){player++;feedback.textContent="Correct! +1 point.";}else feedback.textContent=`Not quite — answer was ${answer}.`;score.textContent=`You: ${player} · AI: ${ai}`;next();}
+  submit.onclick=send;input.addEventListener("keydown",e=>{if(e.key==="Enter")send();});
 }
 (async()=>{
   if(SUPABASE_URL.startsWith("YOUR_")){say("authMessage","Setup needed: add your Supabase URL and anon key in app.js.");return;}

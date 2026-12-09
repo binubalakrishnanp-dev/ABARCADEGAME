@@ -48,15 +48,16 @@
         <button class="nav-tab" data-page="friends">👥 Friends</button>
         <button class="nav-tab" data-page="leaderboard">🏆 Leaderboard</button>
         <button class="nav-tab" data-page="profile">👤 Profile</button>
+        <button class="nav-tab" data-page="news">📰 AB NEWS <span class="news-dot">NEW</span></button>
         <button class="nav-tab exchange-tab" data-page="exchange">✦ AB EXCHANGE</button>
       </nav>
 
       <section id="gamesPage" class="page">
         <div class="section-heading"><div><p class="eyebrow">PICK YOUR GAME</p><h2>Game zone</h2></div><span class="muted tiny">More games can be added later</span></div>
         <div class="game-grid">
-          <article class="game-card"><div class="game-art purple">⚡</div><div class="game-info"><span class="tag">QUICK PLAY</span><h3>Reaction Rush</h3><p>Test how fast you can react.</p><button class="primary play-btn" data-game="reaction">Play now</button></div></article>
-          <article class="game-card"><div class="game-art blue">🟣</div><div class="game-info"><span class="tag">ARCADE</span><h3>Coin Clicker</h3><p>Tap the orb and collect points.</p><button class="primary play-btn" data-game="clicker">Play now</button></div></article>
-          <article class="game-card"><div class="game-art orange">⭕</div><div class="game-info"><span class="tag">2 PLAYER</span><h3>Tic-Tac-Toe</h3><p>A classic game for two people at one PC.</p><button class="primary play-btn" data-game="ttt">Play now</button></div></article>
+          <article class="game-card"><div class="game-art purple">⭕</div><div class="game-info"><span class="tag">VS COMPUTER</span><h3>Tic-Tac-Toe AI</h3><p>Can you beat the arcade AI?</p><button class="primary play-btn" data-game="ttt">Play vs AI</button></div></article>
+          <article class="game-card"><div class="game-art blue">🧠</div><div class="game-info"><span class="tag">VS COMPUTER</span><h3>Memory Duel</h3><p>Match pairs and outscore the AI.</p><button class="primary play-btn" data-game="memory">Play vs AI</button></div></article>
+          <article class="game-card"><div class="game-art orange">➗</div><div class="game-info"><span class="tag">VS COMPUTER</span><h3>Math Duel</h3><p>Solve quick questions against an AI rival.</p><button class="primary play-btn" data-game="math">Play vs AI</button></div></article>
         </div>
         <div id="gameStage" class="panel game-stage hidden">
           <div class="stage-head"><div><p class="eyebrow">NOW PLAYING</p><h2 id="gameTitle">Game</h2></div><button id="closeGame" class="ghost">Close ✕</button></div>
@@ -94,6 +95,14 @@
         <p class="muted tiny profile-hint">Your equipped avatar, theme and badge appear here.</p>
       </section>
 
+
+      <section id="newsPage" class="page hidden">
+        <div class="section-heading"><div><p class="eyebrow">ARCADE BULLETIN</p><h2>AB NEWS</h2></div><span class="muted tiny">Updates, announcements & shout-outs</span></div>
+        <article class="panel news-feature"><span class="news-label">LATEST · COMMUNITY</span><h2>🎉 Shout-out to my friends Steve, Dhyan and Anugrah!</h2><p class="muted">Big love to Steve, Dhyan and Anugrah for being part of the AB ARCADE crew. Keep playing, keep levelling up, and keep the good vibes going!</p><small class="muted">AB ARCADE · Community shout-out</small></article>
+        <div class="panel news-item"><span class="news-label">GAME UPDATE</span><h3>🤖 The arcade is going single-player vs AI</h3><p class="muted">Challenge the computer, sharpen your skills and chase new high scores. More AI opponents are on the way.</p></div>
+        <div class="panel news-item"><span class="news-label">FEATURE UPDATE</span><h3>🔔 Friend request pop-ups</h3><p class="muted">Incoming friend requests now appear as on-screen notifications while you're signed in.</p></div>
+      </section>
+
       <section id="exchangePage" class="page hidden">
         <div class="exchange-hero">
           <div><p class="eyebrow">THE PLAYER MARKETPLACE</p><h2>AB <span>EXCHANGE</span></h2><p class="muted">Use your AB Coins to customise your player identity.</p></div>
@@ -110,6 +119,7 @@
       </section>
     </section>
   </main>
+  <div id="friendToast" class="friend-toast hidden" role="status" aria-live="polite"></div>
   <footer>AB ARCADE <span>•</span> Play fair. Be kind. Have fun.</footer>
 </body>
 </html>
