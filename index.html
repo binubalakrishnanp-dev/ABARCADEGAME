@@ -47,6 +47,7 @@
         <button class="nav-tab active" data-page="games">🎮 Games</button>
         <button class="nav-tab" data-page="friends">👥 Friends</button>
         <button class="nav-tab" data-page="profile">👤 Profile</button>
+        <button class="nav-tab exchange-tab" data-page="exchange">✦ AB EXCHANGE</button>
       </nav>
 
       <section id="gamesPage" class="page">
@@ -76,7 +77,23 @@
       </section>
 
       <section id="profilePage" class="page hidden">
-        <div class="panel profile-panel"><div class="avatar">AB</div><div><p class="eyebrow">PLAYER PROFILE</p><h2 id="profileUsername">Player</h2><p class="muted">Member of AB ARCADE</p><p class="coin-pill">◆ <b id="profileCoins">0</b> AB Coins</p></div></div>
+        <div class="panel profile-panel" id="profileCard"><div class="avatar" id="profileAvatar">AB</div><div><p class="eyebrow">PLAYER PROFILE</p><h2 id="profileUsername">Player</h2><p class="muted">Member of AB ARCADE</p><p class="coin-pill">◆ <b id="profileCoins">0</b> AB Coins</p><p id="profileBadge" class="equipped-badge hidden"></p></div></div>
+        <p class="muted tiny profile-hint">Your equipped avatar, theme and badge appear here.</p>
+      </section>
+
+      <section id="exchangePage" class="page hidden">
+        <div class="exchange-hero">
+          <div><p class="eyebrow">THE PLAYER MARKETPLACE</p><h2>AB <span>EXCHANGE</span></h2><p class="muted">Use your AB Coins to customise your player identity.</p></div>
+          <div class="exchange-balance">◆ <b id="exchangeCoins">0</b><small>YOUR AB COINS</small></div>
+        </div>
+        <div class="exchange-notice">✦ Purchases are saved to your account. Buy an item once, then equip or unequip it whenever you want.</div>
+        <div class="section-heading"><div><p class="eyebrow">MAKE IT YOURS</p><h2>Avatars</h2></div></div>
+        <div id="avatarItems" class="shop-grid"></div>
+        <div class="section-heading shop-section-heading"><div><p class="eyebrow">CHANGE THE VIBE</p><h2>Profile themes</h2></div></div>
+        <div id="themeItems" class="shop-grid"></div>
+        <div class="section-heading shop-section-heading"><div><p class="eyebrow">SHOW YOUR STATUS</p><h2>Badges</h2></div></div>
+        <div id="badgeItems" class="shop-grid"></div>
+        <p id="shopMessage" class="message shop-message" role="status"></p>
       </section>
     </section>
   </main>

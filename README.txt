@@ -43,3 +43,13 @@ NOTES
 - Usernames are public so players can find each other. Do not use real full names.
 - This is a starter version. Coin rewards are capped server-side, but competitive multiplayer games need their own server-side game logic to prevent cheating.
 - Only use the school PCs and websites in ways allowed by your school.
+
+
+6. AB EXCHANGE UPGRADE
+- Open Supabase Dashboard -> SQL Editor -> New query.
+- Paste the NEW AB EXCHANGE upgrade section at the bottom of supabase.sql (or run the complete updated supabase.sql if you prefer).
+- Click Run. This adds player inventory and secure purchase/equip functions.
+- Upload the updated index.html, app.js, style.css and supabase.sql to the root of your existing GitHub repository.
+- Netlify should redeploy automatically.
+- Sign in, open AB EXCHANGE, and try the shop. Items can be bought only with earned AB Coins.
+- Purchases and equipment are checked by Supabase; do not add service_role keys to browser files.

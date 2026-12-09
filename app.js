@@ -55,13 +55,16 @@ async function showApp(user) {
   $("profileUsername").textContent = "@" + profile.username;
   updateCoins(profile.coins);
   await loadSocial();
+  await loadExchange();
+  renderEquippedProfile();
 }
 function updateCoins(n) { currentProfile.coins = n; $("navCoins").textContent=n; $("mainCoins").textContent=n; $("profileCoins").textContent=n; }
 $("logoutBtn").addEventListener("click", async () => { await db.auth.signOut(); location.reload(); });
 
 document.querySelectorAll("[data-page]").forEach(btn => btn.addEventListener("click", () => {
   document.querySelectorAll("[data-page]").forEach(b=>b.classList.toggle("active",b===btn));
-  ["games","friends","profile"].forEach(p=>$(`${p}Page`).classList.toggle("hidden",p!==btn.dataset.page));
+  ["games","friends","profile","exchange"].forEach(p=>$(`${p}Page`).classList.toggle("hidden",p!==btn.dataset.page));
+  if(btn.dataset.page==="exchange") loadExchange();
 }));
 $("searchBtn").addEventListener("click", searchPlayers);
 $("friendSearch").addEventListener("keydown", e=>{if(e.key==="Enter")searchPlayers();});
@@ -149,3 +152,85 @@ function ticTacToe(root){
   const {data:{session}}=await db.auth.getSession();
   if(session)try{await showApp(session.user);}catch(e){console.error(e);say("authMessage","Could not load your profile: "+e.message);}
 })();
+
+
+// AB EXCHANGE — catalogue is public; purchases and equipment are verified by Supabase RPCs.
+const EXCHANGE_ITEMS = [
+  {id:"avatar_comet",type:"avatar",name:"Comet",icon:"☄️",price:40,description:"A cosmic player icon."},
+  {id:"avatar_ghost",type:"avatar",name:"Ghost",icon:"👻",price:60,description:"A mysterious arcade look."},
+  {id:"avatar_dragon",type:"avatar",name:"Dragon",icon:"🐉",price:100,description:"Bring legendary energy."},
+  {id:"theme_neon",type:"theme",name:"Neon Grid",icon:"▦",price:80,description:"A bright neon profile frame."},
+  {id:"theme_sunset",type:"theme",name:"Sunset Pulse",icon:"🌅",price:100,description:"Warm sunset colours."},
+  {id:"theme_ice",type:"theme",name:"Arctic Glow",icon:"❄️",price:120,description:"A cool icy profile look."},
+  {id:"badge_pro",type:"badge",name:"Arcade Pro",icon:"✦",price:75,description:"Show off your arcade style."},
+  {id:"badge_champion",type:"badge",name:"Champion",icon:"🏆",price:125,description:"A champion-style badge."},
+  {id:"badge_vip",type:"badge",name:"VIP Player",icon:"💎",price:180,description:"A premium player badge."}
+];
+let exchangeInventory = [];
+
+async function loadExchange(){
+  if(!currentUser) return;
+  $("exchangeCoins").textContent = currentProfile.coins;
+  const {data,error} = await db.from("player_inventory").select("item_id").eq("user_id",currentUser.id);
+  if(error){
+    $("shopMessage").textContent = "AB EXCHANGE needs its database update. Run the new SQL section from supabase.sql first.";
+    exchangeInventory = [];
+  } else {
+    exchangeInventory = (data||[]).map(row=>row.item_id);
+    $("shopMessage").textContent = "";
+  }
+  renderShopItems();
+}
+function renderShopItems(){
+  const targets = {avatar:$("avatarItems"),theme:$("themeItems"),badge:$("badgeItems")};
+  Object.values(targets).forEach(el=>el.innerHTML="");
+  EXCHANGE_ITEMS.forEach(item=>{
+    const owned = exchangeInventory.includes(item.id);
+    const equipped = currentProfile["equipped_"+item.type]===item.id;
+    const card=document.createElement("article");
+    card.className="shop-card "+(equipped?"is-equipped":"");
+    const art=document.createElement("div");art.className="shop-art "+item.type+"-art";art.textContent=item.icon;
+    const info=document.createElement("div");info.className="shop-info";
+    const title=document.createElement("h3");title.textContent=item.name;
+    const desc=document.createElement("p");desc.textContent=item.description;
+    const price=document.createElement("div");price.className="shop-price";price.textContent="◆ "+item.price+" AB";
+    const action=document.createElement("button");action.className=owned?"ghost shop-action":"primary shop-action";
+    action.textContent=equipped?"Equipped":owned?"Equip": "Buy · "+item.price+" AB";
+    action.disabled=equipped;
+    action.addEventListener("click",()=>owned?equipExchangeItem(item):purchaseExchangeItem(item,action));
+    info.append(title,desc,price,action);card.append(art,info);targets[item.type].append(card);
+  });
+}
+async function purchaseExchangeItem(item,button){
+  button.disabled=true;
+  $("shopMessage").textContent="Processing purchase...";
+  const {data,error}=await db.rpc("purchase_exchange_item",{requested_item:item.id});
+  if(error){
+    $("shopMessage").textContent=error.message.includes("Not enough")?"You need more AB Coins for this item.":error.message;
+    button.disabled=false;return;
+  }
+  currentProfile.coins=data;
+  updateCoins(data);
+  $("exchangeCoins").textContent=data;
+  $("shopMessage").textContent=item.name+" unlocked! Equip it whenever you're ready.";
+  await loadExchange();
+}
+async function equipExchangeItem(item){
+  $("shopMessage").textContent="Updating your profile...";
+  const {data,error}=await db.rpc("equip_exchange_item",{requested_item:item.id});
+  if(error){$("shopMessage").textContent=error.message;return;}
+  currentProfile=data;
+  renderEquippedProfile();
+  renderShopItems();
+  $("shopMessage").textContent=item.name+" equipped!";
+}
+function renderEquippedProfile(){
+  if(!currentProfile) return;
+  const avatar=EXCHANGE_ITEMS.find(x=>x.id===currentProfile.equipped_avatar);
+  const theme=EXCHANGE_ITEMS.find(x=>x.id===currentProfile.equipped_theme);
+  const badge=EXCHANGE_ITEMS.find(x=>x.id===currentProfile.equipped_badge);
+  $("profileAvatar").textContent=avatar?avatar.icon:"AB";
+  $("profileCard").className="panel profile-panel "+(theme?"profile-theme-"+theme.id.replace("theme_",""):"");
+  $("profileBadge").textContent=badge?badge.icon+" "+badge.name:"";
+  $("profileBadge").classList.toggle("hidden",!badge);
+}

@@ -7,3 +7,35 @@ main{width:min(1120px,90%);margin:0 auto;min-height:calc(100vh - 130px)}.auth-la
 .field{display:grid;gap:8px;margin:15px 0}.field label{font-size:12px;color:#c3c9df}.field input,.search-row input{width:100%;background:#090d1c;border:1px solid var(--line);border-radius:10px;padding:14px;color:white;outline:none}.field input:focus,.search-row input:focus{border-color:var(--purple)}button{font-family:inherit}.primary{border:0;border-radius:10px;padding:12px 17px;background:linear-gradient(100deg,#8054ed,#4c9fe9);color:white;font-weight:700;cursor:pointer;transition:.2s}.primary:hover{filter:brightness(1.15);transform:translateY(-1px)}.full{width:100%;margin-top:12px}.ghost{background:transparent;color:#cbd2ec;border:1px solid var(--line);padding:9px 12px;border-radius:9px;cursor:pointer}.small{font-size:12px;padding:7px 10px}.tiny{font-size:11px}.message{font-size:12px;min-height:18px;color:#ffca76}.welcome{display:flex;justify-content:space-between;align-items:center;padding:54px 0 35px}.welcome h1{font-size:clamp(28px,4vw,44px)}.balance-card{background:linear-gradient(135deg,#29214c,#172c48);border:1px solid #8b5cf655;border-radius:16px;padding:18px 24px;display:grid;gap:6px;min-width:155px}.balance-card small{font-size:9px;color:#b9c2e4;letter-spacing:1.5px}.balance-card strong{font:700 27px Orbitron;color:#ffdf70}
 .main-nav{display:flex;gap:8px;border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:30px}.nav-tab{font-size:13px}.page{padding-bottom:50px}.section-heading{display:flex;justify-content:space-between;align-items:end;margin-bottom:20px}.section-heading h2,.stage-head h2{font:700 26px Orbitron;margin:6px 0}.game-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}.game-card{background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden}.game-art{height:150px;display:grid;place-items:center;font-size:62px}.purple{background:linear-gradient(135deg,#35216c,#a45bce)}.blue{background:linear-gradient(135deg,#124a70,#27a7bb)}.orange{background:linear-gradient(135deg,#733b31,#e49b4c)}.game-info{padding:18px}.game-info h3{margin:12px 0 6px}.game-info p{font-size:12px;color:var(--muted);min-height:32px}.play-btn{margin-top:8px;width:100%}.game-stage{margin-top:25px}.stage-head{display:flex;justify-content:space-between;align-items:center}.game-content{padding:20px 0;text-align:center}.big-action{font-size:22px;padding:25px 45px;margin:15px}.search-row{display:flex;gap:10px;margin:15px 0}.search-row input{flex:1}.stack{display:grid;gap:10px;margin-top:15px}.person{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#0b1020;padding:12px;border-radius:10px;border:1px solid #252c46}.person strong{font-size:13px}.person small{display:block;color:var(--muted);font-size:11px;margin-top:3px}.person-actions{display:flex;gap:6px}.person-actions button{font-size:11px;padding:8px}.two-col{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:18px}.count{font-size:11px;color:var(--cyan);background:#39d5e81a;padding:4px 8px;border-radius:20px}.profile-panel{display:flex;align-items:center;gap:22px}.avatar{width:76px;height:76px;font-size:28px}.watermark{position:fixed;right:18px;bottom:18px;z-index:0;pointer-events:none;opacity:.09;transform:rotate(-10deg)}.watermark span{font:800 74px Orbitron;color:#c4b5fd;text-shadow:0 0 25px #8b5cf6;border:5px solid #c4b5fd;border-radius:18px;padding:0 10px}.topbar,main,footer{position:relative;z-index:1}footer{text-align:center;padding:24px;color:#68718f;font-size:11px}footer span{color:var(--cyan)}
 @media(max-width:760px){.auth-layout{grid-template-columns:1fr;padding:55px 0}.auth-panel{justify-self:stretch;max-width:none}.hero-copy h1{font-size:43px}.game-grid,.two-col{grid-template-columns:1fr}.welcome{align-items:flex-start;gap:15px;flex-direction:column}.topbar{padding:0 5%}.user-bar{gap:7px}.user-bar #navUsername{display:none}.watermark span{font-size:48px}.section-heading{align-items:flex-start;gap:12px;flex-direction:column}}
+
+
+/* AB EXCHANGE */
+.main-nav{flex-wrap:wrap}
+.exchange-tab{color:#f5d78a!important}
+.exchange-hero{display:flex;justify-content:space-between;align-items:center;gap:20px;padding:28px;margin-bottom:18px;border:1px solid #a78bfa55;border-radius:18px;background:radial-gradient(circle at 85% 20%,#39d5e833,transparent 35%),linear-gradient(120deg,#21183e,#12243b)}
+.exchange-hero h2{font:800 clamp(28px,4vw,42px) Orbitron;margin:7px 0}
+.exchange-hero h2 span{color:var(--cyan);text-shadow:0 0 20px #39d5e855}
+.exchange-balance{min-width:135px;padding:15px;border:1px solid #facc1555;border-radius:14px;color:#ffdf70;font:700 22px Orbitron;text-align:center}
+.exchange-balance small{display:block;margin-top:7px;font:700 9px Inter;letter-spacing:1.5px;color:#c5c9dc}
+.exchange-notice{padding:13px 16px;margin:16px 0 28px;border:1px solid #39d5e833;background:#39d5e80d;border-radius:12px;color:#b9eaf0;font-size:12px}
+.shop-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.shop-card{overflow:hidden;border:1px solid var(--line);border-radius:15px;background:linear-gradient(145deg,#151a30,#0d1222);transition:.2s}
+.shop-card:hover{transform:translateY(-3px);border-color:#8b5cf688}
+.shop-card.is-equipped{border-color:#39d5e8;box-shadow:0 0 22px #39d5e81a}
+.shop-art{height:112px;display:grid;place-items:center;font-size:46px;background:linear-gradient(135deg,#29204c,#173b52)}
+.theme-art{background:linear-gradient(135deg,#38206c,#174f65)}
+.badge-art{background:linear-gradient(135deg,#51401b,#39234d)}
+.shop-info{padding:15px}
+.shop-info h3{margin:0 0 6px;font-size:16px}
+.shop-info p{min-height:34px;margin:0;color:var(--muted);font-size:11px;line-height:1.5}
+.shop-price{margin:12px 0;color:#ffdf70;font-weight:700;font-size:13px}
+.shop-action{width:100%;font-size:12px}
+.shop-section-heading{margin-top:34px}
+.shop-message{margin-top:18px}
+.equipped-badge{display:inline-block;padding:7px 10px;border:1px solid #facc1555;border-radius:20px;color:#ffdf70;font-size:12px}
+.profile-hint{margin-top:12px}
+.profile-theme-neon{background:linear-gradient(120deg,#171b3b,#123c4a);border-color:#39d5e877}
+.profile-theme-sunset{background:linear-gradient(120deg,#49243e,#56331f);border-color:#fb923c88}
+.profile-theme-ice{background:linear-gradient(120deg,#173b55,#293c65);border-color:#7dd3fc88}
+@media(max-width:760px){.shop-grid{grid-template-columns:1fr 1fr}.exchange-hero{align-items:flex-start;flex-direction:column}}
+@media(max-width:460px){.shop-grid{grid-template-columns:1fr}}

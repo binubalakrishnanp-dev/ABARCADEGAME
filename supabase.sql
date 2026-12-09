@@ -90,3 +90,78 @@ grant execute on function public.claim_arcade_coins(integer) to authenticated;
 
 grant select on public.profiles to authenticated;
 grant select, insert, update on public.friendships to authenticated;
+
+
+-- AB EXCHANGE upgrade: run this section once in Supabase SQL Editor.
+alter table public.profiles
+  add column if not exists equipped_avatar text,
+  add column if not exists equipped_theme text,
+  add column if not exists equipped_badge text;
+
+create table if not exists public.player_inventory (
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  item_id text not null,
+  purchased_at timestamptz not null default now(),
+  primary key(user_id,item_id)
+);
+alter table public.player_inventory enable row level security;
+drop policy if exists "Players can view their own inventory" on public.player_inventory;
+create policy "Players can view their own inventory" on public.player_inventory
+for select to authenticated using (auth.uid()=user_id);
+revoke all on public.player_inventory from anon, authenticated;
+grant select on public.player_inventory to authenticated;
+
+create or replace function public.purchase_exchange_item(requested_item text)
+returns integer language plpgsql security definer set search_path = public
+as $$
+declare uid uuid := auth.uid(); item_price integer;
+begin
+  if uid is null then raise exception 'Please log in first.'; end if;
+  item_price := case requested_item
+    when 'avatar_comet' then 40
+    when 'avatar_ghost' then 60
+    when 'avatar_dragon' then 100
+    when 'theme_neon' then 80
+    when 'theme_sunset' then 100
+    when 'theme_ice' then 120
+    when 'badge_pro' then 75
+    when 'badge_champion' then 125
+    when 'badge_vip' then 180
+    else null end;
+  if item_price is null then raise exception 'Unknown shop item.'; end if;
+  if exists(select 1 from public.player_inventory where user_id=uid and item_id=requested_item) then
+    raise exception 'You already own this item.';
+  end if;
+  update public.profiles set coins=coins-item_price
+    where id=uid and coins>=item_price;
+  if not found then raise exception 'Not enough AB Coins.'; end if;
+  insert into public.player_inventory(user_id,item_id) values(uid,requested_item);
+  return (select coins from public.profiles where id=uid);
+end;
+$$;
+revoke all on function public.purchase_exchange_item(text) from public, anon;
+grant execute on function public.purchase_exchange_item(text) to authenticated;
+
+create or replace function public.equip_exchange_item(requested_item text)
+returns public.profiles language plpgsql security definer set search_path = public
+as $$
+declare uid uuid := auth.uid(); item_type text;
+begin
+  if uid is null then raise exception 'Please log in first.'; end if;
+  item_type := case
+    when requested_item in ('avatar_comet','avatar_ghost','avatar_dragon') then 'avatar'
+    when requested_item in ('theme_neon','theme_sunset','theme_ice') then 'theme'
+    when requested_item in ('badge_pro','badge_champion','badge_vip') then 'badge'
+    else null end;
+  if item_type is null then raise exception 'Unknown shop item.'; end if;
+  if not exists(select 1 from public.player_inventory where user_id=uid and item_id=requested_item) then
+    raise exception 'You must own this item before equipping it.';
+  end if;
+  if item_type='avatar' then update public.profiles set equipped_avatar=requested_item where id=uid; end if;
+  if item_type='theme' then update public.profiles set equipped_theme=requested_item where id=uid; end if;
+  if item_type='badge' then update public.profiles set equipped_badge=requested_item where id=uid; end if;
+  return (select p from public.profiles p where id=uid);
+end;
+$$;
+revoke all on function public.equip_exchange_item(text) from public, anon;
+grant execute on function public.equip_exchange_item(text) to authenticated;
