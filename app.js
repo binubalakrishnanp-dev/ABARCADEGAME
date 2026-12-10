@@ -170,7 +170,7 @@ function playCanvasArcade(kind,root){
   const keydown=e=>{if(["ArrowLeft","ArrowRight","ArrowUp"," "].includes(e.key))e.preventDefault();keys[e.key.toLowerCase()]=true;};
   const keyup=e=>{keys[e.key.toLowerCase()]=false;};
   window.addEventListener("keydown",keydown);window.addEventListener("keyup",keyup);
-  function finish(won,message){if(ended)return;ended=true;running=false;hud.textContent=message+" · Score: "+Math.floor(score);note.textContent=won?"🏆 Run complete — XP added to your profile.":"Run over — hit play again and beat your score.";recordGameResult(kind,won);if(won)claimCoins(5);const again=addText(root,"button","PLAY AGAIN");again.className="primary arcade-again";again.onclick=()=>{if(activeArcadeCleanup)activeArcadeCleanup();root.innerHTML="";activeArcadeCleanup=playCanvasArcade(kind,root);};}
+  function finish(won,message){if(ended)return;ended=true;running=false;hud.textContent=message+" · Score: "+Math.floor(score);note.textContent="Saving your round rewards…";finishArcadeRound(kind,won,note);const again=addText(root,"button","PLAY AGAIN");again.className="primary arcade-again";again.onclick=()=>{if(activeArcadeCleanup)activeArcadeCleanup();root.innerHTML="";activeArcadeCleanup=playCanvasArcade(kind,root);};}
   function rounded(x,y,w,h,r,color){ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill();}
   function background(){const g=ctx.createLinearGradient(0,0,0,500);g.addColorStop(0,"#11152e");g.addColorStop(1,"#070a16");ctx.fillStyle=g;ctx.fillRect(0,0,900,500);}
   if(kind==="neon"){
@@ -178,7 +178,12 @@ function playCanvasArcade(kind,root){
     const jump=()=>{if(player.ground&&!ended){player.vy=-690;player.ground=false;}};
     action.onclick=jump;action2.onclick=jump;
     function frame(t){if(!running)return;const dt=Math.min(.032,(t-last)/1000||0);last=t;elapsed+=dt;if(player.ground&&(keys[" "]||keys.arrowup||keys.w)){player.vy=-690;player.ground=false;keys[" "]=keys.arrowup=keys.w=false;}score+=dt*(1+elapsed*.035);speed=330+Math.min(260,elapsed*5);spawn-=dt;orbSpawn-=dt;
-      if(spawn<=0){obstacles.push({x:930,w:rand(34,54),h:rand(48,95)});spawn=rand(.85,1.35)*Math.max(.62,1-elapsed*.006);}if(orbSpawn<=0){orbs.push({x:930,y:rand(275,365),r:11});orbSpawn=rand(1.1,1.8);}
+      if(spawn<=0){obstacles.push({x:930,w:rand(34,54),h:rand(48,95)});spawn=rand(.85,1.35)*Math.max(.62,1-elapsed*.006);}if(orbSpawn<=0){
+        // Only place an orb in a clear run-up and landing window; never beside a barrier.
+        const clearWindow=!obstacles.some(o=>o.x>650&&o.x<1130);
+        if(clearWindow){orbs.push({x:930,y:rand(285,335),r:11});orbSpawn=rand(1.35,1.8);}
+        else orbSpawn=.22;
+      }
       player.vy+=1750*dt;player.y+=player.vy*dt;if(player.y>=385){player.y=385;player.vy=0;player.ground=true;}
       obstacles.forEach(o=>o.x-=speed*dt);orbs.forEach(o=>o.x-=speed*dt);obstacles=obstacles.filter(o=>o.x>-100);orbs=orbs.filter(o=>o.x>-40);
       for(const o of obstacles){if(player.x+34>o.x+5&&player.x<o.x+o.w-5&&player.y+45>430-o.h+5){finish(false,"CRASHED");break;}}
@@ -191,11 +196,13 @@ function playCanvasArcade(kind,root){
     }
     raf=requestAnimationFrame(frame);
   } else if(kind==="drift"){
-    let lane=1,carY=390,traffic=[],spawn=0,speed=300,hit=0,laneWait=0;
-    const change=d=>{if(!ended)lane=Math.max(0,Math.min(2,lane+d));};action.onclick=()=>change(-1);action2.onclick=()=>change(1);
-    function frame(t){if(!running)return;const dt=Math.min(.032,(t-last)/1000||0);last=t;elapsed+=dt;laneWait=Math.max(0,laneWait-dt);if(laneWait===0){if(keys.arrowleft||keys.a){change(-1);laneWait=.16;keys.arrowleft=keys.a=false;}else if(keys.arrowright||keys.d){change(1);laneWait=.16;keys.arrowright=keys.d=false;}}score+=dt*12;speed=300+Math.min(350,elapsed*7);spawn-=dt;if(spawn<=0){traffic.push({lane:Math.floor(rand(0,3)),y:-100,color:["#f472b6","#fbbf24","#a78bfa"][Math.floor(rand(0,3))],shift:Math.random()<.35?1:0});spawn=Math.max(.42,rand(.8,1.25)-elapsed*.006);}
-      traffic.forEach(c=>{c.y+=speed*dt;if(c.shift&&c.y>100&&c.y<260&&Math.random()<dt*.45)c.lane=Math.max(0,Math.min(2,c.lane+(Math.random()<.5?-1:1)));});
-      for(const c of traffic){if(c.lane===lane&&c.y+72>carY+8&&c.y<carY+68){hit++;finish(false,"RACE OVER — RIVAL COLLISION");break;}}traffic=traffic.filter(c=>c.y<560);
+    let lane=1,targetLane=1,carY=390,traffic=[],spawn=0,speed=300,hit=0,laneWait=0;
+    const change=d=>{if(!ended)targetLane=Math.max(0,Math.min(2,targetLane+d));};action.onclick=()=>change(-1);action2.onclick=()=>change(1);
+    function frame(t){if(!running)return;const dt=Math.min(.032,(t-last)/1000||0);last=t;elapsed+=dt;laneWait=Math.max(0,laneWait-dt);if(laneWait===0){if(keys.arrowleft||keys.a){change(-1);laneWait=.22;keys.arrowleft=keys.a=false;}else if(keys.arrowright||keys.d){change(1);laneWait=.22;keys.arrowright=keys.d=false;}}
+      // Ease the player's car between lanes instead of teleporting it.
+      lane+=(targetLane-lane)*Math.min(1,dt*7);score+=dt*12;speed=300+Math.min(350,elapsed*7);spawn-=dt;if(spawn<=0){traffic.push({lane:Math.floor(rand(0,3)),y:-100,color:["#f472b6","#fbbf24","#a78bfa"][Math.floor(rand(0,3))]});spawn=Math.max(.42,rand(.8,1.25)-elapsed*.006);}
+      traffic.forEach(c=>{c.y+=speed*dt;});
+      for(const c of traffic){if(Math.abs(c.lane-lane)<.36&&c.y+72>carY+8&&c.y<carY+68){hit++;finish(false,"RACE OVER — RIVAL COLLISION");break;}}traffic=traffic.filter(c=>c.y<560);
       background();ctx.fillStyle="#202642";ctx.beginPath();ctx.moveTo(180,0);ctx.lineTo(720,0);ctx.lineTo(860,500);ctx.lineTo(40,500);ctx.closePath();ctx.fill();ctx.strokeStyle="#d7d9f5";ctx.setLineDash([22,20]);ctx.lineWidth=5;for(let i=1;i<=2;i++){const x=180+i*180;ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(40+i*273,500);ctx.stroke();}ctx.setLineDash([]);ctx.strokeStyle="#42dced";ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(180,0);ctx.lineTo(40,500);ctx.moveTo(720,0);ctx.lineTo(860,500);ctx.stroke();
       function drawCar(l,y,color,player=false){const x=270+l*180;rounded(x,y,62,95,15,color);rounded(x+10,y+15,42,27,8,"#18243d");ctx.fillStyle="#101522";ctx.fillRect(x-5,y+18,8,22);ctx.fillRect(x+59,y+18,8,22);ctx.fillRect(x-5,y+65,8,20);ctx.fillRect(x+59,y+65,8,20);if(player){ctx.fillStyle="#fff";ctx.fillRect(x+12,y+7,10,4);ctx.fillRect(x+40,y+7,10,4);}}
       traffic.forEach(c=>drawCar(c.lane,c.y,c.color));drawCar(lane,carY,"#42dced",true);hud.textContent="DISTANCE "+Math.floor(score)+" m   ·   RIVALS PASSED "+Math.max(0,Math.floor(elapsed/1.3));if(elapsed>=60&&!ended)finish(true,"DRIFT CHAMPION");if(running)raf=requestAnimationFrame(frame);
@@ -217,6 +224,21 @@ function playCanvasArcade(kind,root){
     raf=requestAnimationFrame(frame);
   }
   return ()=>{running=false;cancelAnimationFrame(raf);window.removeEventListener("keydown",keydown);window.removeEventListener("keyup",keyup);};
+}
+
+async function finishArcadeRound(game,won,statusElement){
+  try{
+    const {data,error}=await db.rpc("finish_arcade_round",{game_code:game,did_win:won});
+    if(error)throw error;
+    if(!data)throw new Error("No reward details were returned.");
+    currentProfile={...currentProfile,coins:data.coins_total,xp:data.xp_total,games_played:data.games_played,wins:data.wins};
+    updateCoins(data.coins_total);
+    await loadProgress();
+    statusElement.textContent=`${won?"🏆 Great run!":"Round complete!"} +${data.coins_awarded} AB Coins · +${data.xp_awarded} XP`;
+  }catch(error){
+    console.error("Round reward could not be saved:",error);
+    statusElement.textContent="Your round ended, but rewards could not be saved. Please tell the arcade owner.";
+  }
 }
 
 async function recordGameResult(game,won=false){

@@ -276,3 +276,84 @@ end;
 $$;
 revoke all on function public.record_game_result(text,boolean) from public, anon;
 grant execute on function public.record_game_result(text,boolean) to authenticated;
+
+
+-- AB ARCADE GAME REWARDS FIX (run once after the existing migrations).
+-- Supports the three canvas games and awards coins + XP atomically on every finished round.
+alter table public.player_game_events drop constraint if exists player_game_events_game_code_check;
+alter table public.player_game_events add constraint player_game_events_game_code_check
+  check (game_code in ('neon','drift','blob','ttt','memory','math','reaction','clicker'));
+
+create or replace function public.finish_arcade_round(game_code text, did_win boolean default false)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  uid uuid := auth.uid();
+  recent_event timestamptz;
+  daily_xp integer;
+  xp_reward integer;
+  today_utc date := (now() at time zone 'utc')::date;
+  claimed_today integer;
+  coin_reward integer;
+  result_profile public.profiles;
+begin
+  if uid is null then raise exception 'Please log in first.'; end if;
+  if game_code not in ('neon','drift','blob') then raise exception 'Unknown arcade game.'; end if;
+
+  -- Prevent duplicate or automated rapid-fire round claims.
+  select max(created_at) into recent_event
+  from public.player_game_events where user_id=uid;
+  if recent_event is not null and recent_event > now() - interval '5 seconds' then
+    raise exception 'Please wait a few seconds before claiming another round reward.';
+  end if;
+
+  select coalesce(sum(xp_awarded),0) into daily_xp
+  from public.player_game_events
+  where user_id=uid
+    and created_at >= date_trunc('day', now() at time zone 'utc') at time zone 'utc';
+  xp_reward := case when did_win then 20 else 8 end;
+  xp_reward := least(xp_reward,greatest(0,500-daily_xp));
+
+  -- Coins are granted for completing a round, win or loss, within the existing 200/day cap.
+  insert into public.coin_claims(user_id,claim_day,amount) values(uid,today_utc,0)
+    on conflict(user_id,claim_day) do nothing;
+  select amount into claimed_today from public.coin_claims
+    where user_id=uid and claim_day=today_utc for update;
+  coin_reward := least(5,greatest(0,200-claimed_today));
+  update public.coin_claims set amount=amount+coin_reward
+    where user_id=uid and claim_day=today_utc;
+
+  insert into public.player_game_events(user_id,game_code,did_win,xp_awarded)
+    values(uid,game_code,did_win,xp_reward);
+  update public.profiles set
+    coins=coins+coin_reward,
+    xp=xp+xp_reward,
+    games_played=games_played+1,
+    wins=wins+case when did_win then 1 else 0 end
+    where id=uid returning * into result_profile;
+
+  insert into public.player_achievements(user_id,achievement_id)
+  select uid,achievement_id from (values
+    ('first_game',result_profile.games_played>=1),
+    ('five_games',result_profile.games_played>=5),
+    ('first_win',result_profile.wins>=1),
+    ('ten_wins',result_profile.wins>=10),
+    ('level_5',result_profile.xp>=1600)
+  ) as a(achievement_id,qualified) where qualified
+  on conflict(user_id,achievement_id) do nothing;
+
+  return jsonb_build_object(
+    'coins_awarded',coin_reward,
+    'xp_awarded',xp_reward,
+    'coins_total',result_profile.coins,
+    'xp_total',result_profile.xp,
+    'games_played',result_profile.games_played,
+    'wins',result_profile.wins
+  );
+end;
+$$;
+revoke all on function public.finish_arcade_round(text,boolean) from public, anon;
+grant execute on function public.finish_arcade_round(text,boolean) to authenticated;
