@@ -145,14 +145,80 @@ function startFriendRequestPolling(){
 
 // Single-player arcade games. Every title is played against the computer.
 document.querySelectorAll("[data-game]").forEach(b=>b.addEventListener("click",()=>launchGame(b.dataset.game)));
-$("closeGame").addEventListener("click",()=>$("gameStage").classList.add("hidden"));
+$("closeGame").addEventListener("click",()=>{$("gameStage").classList.add("hidden");if(activeArcadeCleanup){activeArcadeCleanup();activeArcadeCleanup=null;}});
+let activeArcadeCleanup = null;
 function launchGame(game){
+  if(activeArcadeCleanup){activeArcadeCleanup();activeArcadeCleanup=null;}
   $("gameStage").classList.remove("hidden");$("gameStage").scrollIntoView({behavior:"smooth",block:"start"});
   const content=$("gameContent");content.innerHTML="";
-  if(game==="ttt")ticTacToeAI(content);
-  if(game==="memory")memoryDuel(content);
-  if(game==="math")mathDuel(content);
+  if(game==="neon"||game==="drift"||game==="blob") activeArcadeCleanup=playCanvasArcade(game,content);
 }
+function playCanvasArcade(kind,root){
+  const titles={neon:"NEON RUSH",drift:"DRIFT RIVALS",blob:"BLOB ARENA"};
+  $("gameTitle").textContent=titles[kind];
+  const intro={neon:"SPACE / ↑ / W to jump. On touch screens, tap JUMP. Collect energy and dodge the barriers.",drift:"← / → or A / D to change lanes. Avoid the rival drivers and survive as long as you can.",blob:"Move with WASD / arrow keys. Collect energy orbs and avoid the rival blobs. Survive for 60 seconds!"};
+  addText(root,"p",intro[kind]).className="game-instructions";
+  const hud=addText(root,"div","");hud.className="arcade-hud";
+  const canvas=document.createElement("canvas");canvas.width=900;canvas.height=500;canvas.className="arcade-canvas";canvas.setAttribute("aria-label",titles[kind]+" game area");root.append(canvas);
+  const ctx=canvas.getContext("2d");
+  const controls=addText(root,"div","");controls.className="arcade-controls";
+  const action=addText(controls,"button",kind==="neon"?"JUMP":"◀ LEFT");action.className="primary";
+  const action2=addText(controls,"button",kind==="neon"?"JUMP":"RIGHT ▶");action2.className="primary";
+  const note=addText(root,"p","Your best run is the one you beat next.");note.className="muted tiny arcade-note";
+  let running=true,ended=false,raf=0,last=0,score=0,elapsed=0,keys={},touchJump=false;
+  const rand=(a,b)=>a+Math.random()*(b-a);
+  const keydown=e=>{if(["ArrowLeft","ArrowRight","ArrowUp"," "].includes(e.key))e.preventDefault();keys[e.key.toLowerCase()]=true;};
+  const keyup=e=>{keys[e.key.toLowerCase()]=false;};
+  window.addEventListener("keydown",keydown);window.addEventListener("keyup",keyup);
+  function finish(won,message){if(ended)return;ended=true;running=false;hud.textContent=message+" · Score: "+Math.floor(score);note.textContent=won?"🏆 Run complete — XP added to your profile.":"Run over — hit play again and beat your score.";recordGameResult(kind,won);if(won)claimCoins(5);const again=addText(root,"button","PLAY AGAIN");again.className="primary arcade-again";again.onclick=()=>{if(activeArcadeCleanup)activeArcadeCleanup();root.innerHTML="";activeArcadeCleanup=playCanvasArcade(kind,root);};}
+  function rounded(x,y,w,h,r,color){ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill();}
+  function background(){const g=ctx.createLinearGradient(0,0,0,500);g.addColorStop(0,"#11152e");g.addColorStop(1,"#070a16");ctx.fillStyle=g;ctx.fillRect(0,0,900,500);}
+  if(kind==="neon"){
+    let player={x:135,y:385,vy:0,ground:true},obstacles=[],orbs=[],spawn=0,orbSpawn=0,speed=330;
+    const jump=()=>{if(player.ground&&!ended){player.vy=-690;player.ground=false;}};
+    action.onclick=jump;action2.onclick=jump;
+    function frame(t){if(!running)return;const dt=Math.min(.032,(t-last)/1000||0);last=t;elapsed+=dt;if(player.ground&&(keys[" "]||keys.arrowup||keys.w)){player.vy=-690;player.ground=false;keys[" "]=keys.arrowup=keys.w=false;}score+=dt*(1+elapsed*.035);speed=330+Math.min(260,elapsed*5);spawn-=dt;orbSpawn-=dt;
+      if(spawn<=0){obstacles.push({x:930,w:rand(34,54),h:rand(48,95)});spawn=rand(.85,1.35)*Math.max(.62,1-elapsed*.006);}if(orbSpawn<=0){orbs.push({x:930,y:rand(275,365),r:11});orbSpawn=rand(1.1,1.8);}
+      player.vy+=1750*dt;player.y+=player.vy*dt;if(player.y>=385){player.y=385;player.vy=0;player.ground=true;}
+      obstacles.forEach(o=>o.x-=speed*dt);orbs.forEach(o=>o.x-=speed*dt);obstacles=obstacles.filter(o=>o.x>-100);orbs=orbs.filter(o=>o.x>-40);
+      for(const o of obstacles){if(player.x+34>o.x+5&&player.x<o.x+o.w-5&&player.y+45>430-o.h+5){finish(false,"CRASHED");break;}}
+      for(const c of orbs){if(!c.got&&Math.hypot(player.x+18-c.x,player.y+20-c.y)<28){c.got=true;score+=25;}}
+      background();ctx.fillStyle="#171c3b";ctx.fillRect(0,430,900,70);ctx.strokeStyle="#35d9e8";ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(0,430);ctx.lineTo(900,430);ctx.stroke();for(let x=0;x<900;x+=50){ctx.fillStyle="#262c54";ctx.fillRect((x-(elapsed*speed*.5)%50),452,25,3);}
+      obstacles.forEach(o=>{rounded(o.x,430-o.h,o.w,o.h,8,"#f0529c");ctx.fillStyle="#ffd2e7";ctx.fillRect(o.x+8,430-o.h+10,5,Math.max(8,o.h-20));});orbs.forEach(c=>{if(!c.got){ctx.beginPath();ctx.fillStyle="#ffe16b";ctx.shadowColor="#ffe16b";ctx.shadowBlur=18;ctx.arc(c.x,c.y,c.r,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;}});
+      rounded(player.x,player.y,38,45,10,"#55e6f2");rounded(player.x+8,player.y+9,22,9,4,"#12263e");ctx.fillStyle="#fff";ctx.fillRect(player.x+24,player.y+12,4,4);
+      hud.textContent="SCORE "+Math.floor(score)+"   ·   SPEED "+Math.floor(speed/3)+"   ·   ENERGY ORBS "+Math.floor((score-(elapsed*(1+elapsed*.035)))/25);
+      if(elapsed>=45&&!ended)finish(true,"NEON LEGEND");if(running)raf=requestAnimationFrame(frame);
+    }
+    raf=requestAnimationFrame(frame);
+  } else if(kind==="drift"){
+    let lane=1,carY=390,traffic=[],spawn=0,speed=300,hit=0,laneWait=0;
+    const change=d=>{if(!ended)lane=Math.max(0,Math.min(2,lane+d));};action.onclick=()=>change(-1);action2.onclick=()=>change(1);
+    function frame(t){if(!running)return;const dt=Math.min(.032,(t-last)/1000||0);last=t;elapsed+=dt;laneWait=Math.max(0,laneWait-dt);if(laneWait===0){if(keys.arrowleft||keys.a){change(-1);laneWait=.16;keys.arrowleft=keys.a=false;}else if(keys.arrowright||keys.d){change(1);laneWait=.16;keys.arrowright=keys.d=false;}}score+=dt*12;speed=300+Math.min(350,elapsed*7);spawn-=dt;if(spawn<=0){traffic.push({lane:Math.floor(rand(0,3)),y:-100,color:["#f472b6","#fbbf24","#a78bfa"][Math.floor(rand(0,3))],shift:Math.random()<.35?1:0});spawn=Math.max(.42,rand(.8,1.25)-elapsed*.006);}
+      traffic.forEach(c=>{c.y+=speed*dt;if(c.shift&&c.y>100&&c.y<260&&Math.random()<dt*.45)c.lane=Math.max(0,Math.min(2,c.lane+(Math.random()<.5?-1:1)));});
+      for(const c of traffic){if(c.lane===lane&&c.y+72>carY+8&&c.y<carY+68){hit++;finish(false,"RACE OVER — RIVAL COLLISION");break;}}traffic=traffic.filter(c=>c.y<560);
+      background();ctx.fillStyle="#202642";ctx.beginPath();ctx.moveTo(180,0);ctx.lineTo(720,0);ctx.lineTo(860,500);ctx.lineTo(40,500);ctx.closePath();ctx.fill();ctx.strokeStyle="#d7d9f5";ctx.setLineDash([22,20]);ctx.lineWidth=5;for(let i=1;i<=2;i++){const x=180+i*180;ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(40+i*273,500);ctx.stroke();}ctx.setLineDash([]);ctx.strokeStyle="#42dced";ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(180,0);ctx.lineTo(40,500);ctx.moveTo(720,0);ctx.lineTo(860,500);ctx.stroke();
+      function drawCar(l,y,color,player=false){const x=270+l*180;rounded(x,y,62,95,15,color);rounded(x+10,y+15,42,27,8,"#18243d");ctx.fillStyle="#101522";ctx.fillRect(x-5,y+18,8,22);ctx.fillRect(x+59,y+18,8,22);ctx.fillRect(x-5,y+65,8,20);ctx.fillRect(x+59,y+65,8,20);if(player){ctx.fillStyle="#fff";ctx.fillRect(x+12,y+7,10,4);ctx.fillRect(x+40,y+7,10,4);}}
+      traffic.forEach(c=>drawCar(c.lane,c.y,c.color));drawCar(lane,carY,"#42dced",true);hud.textContent="DISTANCE "+Math.floor(score)+" m   ·   RIVALS PASSED "+Math.max(0,Math.floor(elapsed/1.3));if(elapsed>=60&&!ended)finish(true,"DRIFT CHAMPION");if(running)raf=requestAnimationFrame(frame);
+    }
+    raf=requestAnimationFrame(frame);
+  } else {
+    let player={x:450,y:250,r:19,hp:3},bots=[],orbs=[],orbTimer=0,botTimer=0,invuln=0;
+    canvas.addEventListener("pointerdown",e=>{const r=canvas.getBoundingClientRect();player.x=(e.clientX-r.left)/r.width*900;player.y=(e.clientY-r.top)/r.height*500;});
+    for(let i=0;i<4;i++)bots.push({x:rand(100,800),y:rand(80,420),r:17,v:rand(75,110),hue:["#fb7185","#a78bfa","#fbbf24","#60a5fa"][i]});
+    for(let i=0;i<7;i++)orbs.push({x:rand(70,830),y:rand(65,435),r:8});
+    action.textContent="◀";action2.textContent="▶";action.onclick=()=>{keys["arrowleft"]=true;setTimeout(()=>keys["arrowleft"]=false,160);};action2.onclick=()=>{keys["arrowright"]=true;setTimeout(()=>keys["arrowright"]=false,160);};
+    function frame(t){if(!running)return;const dt=Math.min(.032,(t-last)/1000||0);last=t;elapsed+=dt;score+=dt;invuln=Math.max(0,invuln-dt);let dx=(keys["arrowright"]||keys.d?1:0)-(keys["arrowleft"]||keys.a?1:0),dy=(keys["arrowdown"]||keys.s?1:0)-(keys["arrowup"]||keys.w?1:0);const mag=Math.hypot(dx,dy)||1;player.x=Math.max(35,Math.min(865,player.x+dx/mag*245*dt));player.y=Math.max(35,Math.min(465,player.y+dy/mag*245*dt));
+      bots.forEach(b=>{const a=Math.atan2(player.y-b.y,player.x-b.x);b.x+=Math.cos(a)*b.v*dt;b.y+=Math.sin(a)*b.v*dt;const d=Math.hypot(player.x-b.x,player.y-b.y);if(d<player.r+b.r&&invuln<=0){player.hp--;invuln=1.3;const away=Math.atan2(b.y-player.y,b.x-player.x);b.x+=Math.cos(away)*50;b.y+=Math.sin(away)*50;if(player.hp<=0)finish(false,"BLOB BUSTED");}});
+      for(const o of orbs){if(Math.hypot(player.x-o.x,player.y-o.y)<player.r+o.r){score+=3;o.x=rand(50,850);o.y=rand(50,450);}}
+      if(elapsed>=60){finish(true,"ARENA CHAMPION");}
+      background();ctx.strokeStyle="#333b67";ctx.lineWidth=3;ctx.strokeRect(24,24,852,452);for(let x=70;x<870;x+=50){ctx.strokeStyle="#1d2544";ctx.beginPath();ctx.moveTo(x,30);ctx.lineTo(x,470);ctx.stroke();}orbs.forEach(o=>{ctx.beginPath();ctx.fillStyle="#ffe16b";ctx.shadowColor="#ffe16b";ctx.shadowBlur=14;ctx.arc(o.x,o.y,o.r,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;});bots.forEach(b=>{ctx.beginPath();ctx.fillStyle=b.hue;ctx.arc(b.x,b.y,b.r,0,Math.PI*2);ctx.fill();ctx.fillStyle="#171329";ctx.fillRect(b.x-7,b.y-4,4,4);ctx.fillRect(b.x+4,b.y-4,4,4);});ctx.beginPath();ctx.fillStyle=invuln>0&&Math.floor(elapsed*12)%2?"#ffffff":"#48e5ed";ctx.shadowColor="#48e5ed";ctx.shadowBlur=18;ctx.arc(player.x,player.y,player.r,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;ctx.fillStyle="#13233a";ctx.fillRect(player.x-7,player.y-5,4,4);ctx.fillRect(player.x+4,player.y-5,4,4);
+      hud.textContent="SURVIVE "+Math.max(0,60-Math.floor(elapsed))+"s   ·   ENERGY "+Math.floor(score-(elapsed))+"   ·   SHIELDS "+"♥".repeat(player.hp);if(running)raf=requestAnimationFrame(frame);
+    }
+    raf=requestAnimationFrame(frame);
+  }
+  return ()=>{running=false;cancelAnimationFrame(raf);window.removeEventListener("keydown",keydown);window.removeEventListener("keyup",keyup);};
+}
+
 async function recordGameResult(game,won=false){
   const {data,error}=await db.rpc("record_game_result",{game_code:game,did_win:won});
   if(error){console.warn("Progress update unavailable:",error.message);return;}
